@@ -15,3 +15,7 @@ Accepted guesses use the five-letter entries from [Tab Atkins Jr.'s wordle-list]
 ## Play online
 
 [Play on GitHub Pages](https://intrepion.github.io/kata-wordle-clone-gpt-6-luna-extra-high/). Return to the [Kata Arcade](https://intrepion.github.io/).
+
+## TypeScript source
+
+Run `npm ci`, `npm run typecheck` and `npm run build` before committing `game.ts` and its emitted `game.js`. Pages continues to serve `game.js` directly.
