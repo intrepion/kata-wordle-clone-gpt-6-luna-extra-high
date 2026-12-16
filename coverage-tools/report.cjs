@@ -76,7 +76,7 @@ async function run() {
     ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {};
   let browser;
   try {
-    browser = await chromium.launch({ headless: true, ...launchOptions });
+    browser = await chromium.launch({ headless: true, chromiumSandbox: process.env.GITHUB_ACTIONS !== "true", ...launchOptions });
     await scenario(browser, url, "first-run help, preference toggles, invalid guesses and accessible input", async page => {
       const panel = selector(page,"modal-backdrop");
       assert.equal(await page.getByRole("heading", {name:"How to play"}).isVisible(),true);
@@ -95,6 +95,8 @@ async function run() {
       await toggle(page,"Hard mode"); await assertToast(page,"Hard mode off");
       await selector(page,"modal-close").click();
       await page.keyboard.press("Control+a"); await page.keyboard.press("Meta+a"); await page.keyboard.press("Alt+a");
+      await page.keyboard.press("1"); await page.keyboard.press("ArrowLeft");
+      assert.equal(await page.locator(".tile.filled").count(),0);
       assert.match(await page.getByRole("gridcell").first().getAttribute("aria-label"),/empty/);
       await page.locator('button[data-key="a"]').click();
       await page.locator('button[data-key="backspace"]').click();
@@ -150,6 +152,19 @@ async function run() {
       await page.evaluate(()=>Object.defineProperty(navigator,"share",{configurable:true,value:async ()=>{throw null;}}));
       await selector(page,"share-button").click(); await assertToast(page,"Could not share result");
     },{storage:{"wordle-seen-help-v1":"1",[prefsKey]:JSON.stringify({hardMode:true})}});
+    await scenario(browser,url,"hard mode remembers two different yellow letters in the same slot",async page=>{
+      await typeGuess(page,"chalk");
+      await typeGuess(page,"black");
+      assert.equal(await page.locator(".tile.submitted").count(),10);
+      for(const [word,letter] of [["clack","C"],["black","B"]]) {
+        await typeGuess(page,word);
+        await assertToast(page,`Move ${letter} to a different spot`);
+        assert.equal(await page.locator(".tile.submitted").count(),10);
+        for(let i=0;i<5;i++)await page.keyboard.press("Backspace");
+      }
+      await typeGuess(page,"aback");
+      assert.equal(await page.locator(".tile.win.correct").count(),5);
+    },{storage:{"wordle-seen-help-v1":"1",[prefsKey]:JSON.stringify({hardMode:true})}});
     await scenario(browser,url,"correct-position lock and keyboard clue priority",async page=>{
       await typeGuess(page,"about");
       assert.equal(await page.locator(".tile.submitted.correct").count(),2);
@@ -185,6 +200,16 @@ async function run() {
     },{disabled:true});
 
     assert.deepEqual(map.files(),[scope]);
+    const { b: hits, branchMap } = map.fileCoverageFor(scope).data;
+    for (const [id, counts] of Object.entries(hits)) {
+      for (const [index, count] of counts.entries()) {
+        if (count === 0) {
+          const { line, column } = branchMap[id].locations[index].start.line === undefined
+            ? branchMap[id].loc.start : branchMap[id].locations[index].start;
+          console.log(`Uncovered branch: ${scope}:${line}:${column + 1}`);
+        }
+      }
+    }
     const {lines,branches}=map.getCoverageSummary().data;
     const result={scope:[scope],lines,branches};
     if(process.env.COVERAGE_OUTPUT)fs.writeFileSync(process.env.COVERAGE_OUTPUT,JSON.stringify(result,null,2)+"\n");
