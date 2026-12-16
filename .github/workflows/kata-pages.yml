@@ -23,6 +23,13 @@ jobs:
       - run: git diff --exit-code -- game.js
       - run: node --check game.js
       - run: node scripts/verify-arcade.mjs
+      - name: Report authored Wordle browser coverage
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          npm ci --prefix coverage-tools --ignore-scripts --no-audit --no-fund
+          node coverage-tools/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+          npm run --prefix coverage-tools report
       - run: mkdir -p pages && cp -R index.html game.js word-bank.js styles.css arcade pages/
   build:
     if: github.event_name != 'pull_request'
